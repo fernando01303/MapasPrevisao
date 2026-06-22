@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mapa Escuro - OpenFreeMap</title>
+
+    <!-- Importando a biblioteca MapLibre GL JS -->
+    <script src="https://unpkg.com/maplibre-gl@3.x/dist/maplibre-gl.js"></script>
+    <link href="https://unpkg.com/maplibre-gl@3.x/dist/maplibre-gl.css" rel="stylesheet" />
+
+    <style>
+        /* Estilos básicos para resetar a página */
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #121212;
+            color: #ffffff;
+        }
+
+        /* O mapa vai ocupar a tela toda */
+        #map {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 100%;
+        }
+
+        /* Estilizando a barra de pesquisa flutuante */
+        .search-container {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1;
+            /* Garante que fique em cima do mapa */
+            background-color: rgba(30, 30, 30, 0.9);
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+            display: flex;
+            gap: 10px;
+            border: 1px solid #333;
+        }
+
+        .search-container input {
+            padding: 12px;
+            width: 300px;
+            border: none;
+            border-radius: 4px;
+            background-color: #2c2c2c;
+            color: white;
+            font-size: 16px;
+        }
+
+        .search-container input:focus {
+            outline: 2px solid #4CAF50;
+        }
+
+        .search-container button {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 4px;
+            background-color: #4CAF50;
+            color: white;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+
+        .search-container button:hover {
+            background-color: #45a049;
+        }
+
+        .search-wrapper {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .suggestions-list {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background-color: #2c2c2c;
+            border: 1px solid #444;
+            border-top: none;
+            border-radius: 0 0 4px 4px;
+            max-height: 250px;
+            overflow-y: auto;
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            z-index: 2;
+            display: none;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        .suggestions-list li {
+            padding: 10px 12px;
+            cursor: pointer;
+            border-bottom: 1px solid #333;
+            font-size: 14px;
+            line-height: 1.4;
+        }
+
+        .suggestions-list li:last-child {
+            border-bottom: none;
+        }
+
+        .suggestions-list li:hover {
+            background-color: #3d3d3d;
+        }
+
+        /* Estilos do widget de clima */
+        .weather-widget {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 1;
+            background-color: rgba(30, 30, 30, 0.9);
+            padding: 15px 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+            border: 1px solid #333;
+            display: none;
+            /* Escondido por padrão */
+            flex-direction: column;
+            min-width: 200px;
+            color: #ffffff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            backdrop-filter: blur(5px);
+        }
+
+        .weather-header {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #555;
+            padding-bottom: 5px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 250px;
+        }
+
+        .weather-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .weather-temp {
+            font-size: 32px;
+            font-weight: bold;
+            color: #4CAF50;
+        }
+
+        .weather-details {
+            display: flex;
+            flex-direction: column;
+            font-size: 14px;
+            color: #ccc;
+        }
+
+        .weather-desc {
+            font-size: 16px;
+            margin-bottom: 5px;
+            color: #fff;
+        }
+
+        /* Seletor de Estilo de Mapa */
+        .style-selector {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1;
+            display: flex;
+            gap: 5px;
+            background-color: transparent;
+        }
+
+        .style-selector label {
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            display: inline-block;
+        }
+
+        /* Esconder o input de rádio original */
+        .style-selector input[type="radio"] {
+            display: none;
+        }
+
+        /* Estilizar o span como um botão azul */
+        .style-selector span {
+            display: inline-block;
+            padding: 6px 12px;
+            background-color: #3b719f;
+            /* Cor dos botões azuis */
+            color: white;
+            border-radius: 4px;
+            transition: background-color 0.2s, opacity 0.2s;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+        }
+
+        .style-selector label:hover span {
+            opacity: 0.9;
+        }
+
+        /* Botão selecionado fica com cor um pouco diferente (azul mais claro) */
+        .style-selector input[type="radio"]:checked+span {
+            background-color: #4da6ff;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Barra de pesquisa -->
+    <div class="search-container">
+        <div class="search-wrapper">
+            <input type="text" id="searchInput" placeholder="Digite uma cidade, país ou endereço..." autocomplete="off">
+            <ul id="suggestionsList" class="suggestions-list"></ul>
+        </div>
+        <button onclick="buscarLocalizacao()">Buscar</button>
+    </div>
+
+    <!-- Widget de Clima -->
+    <div class="weather-widget" id="weatherWidget">
+        <div class="weather-header" id="weatherLocation">Local</div>
+        <div class="weather-info">
+            <div class="weather-temp" id="weatherTemp">--°C</div>
+            <div class="weather-details">
+                <span class="weather-desc" id="weatherDesc">--</span>
+                <span id="weatherHum">Umidade: --%</span>
+                <span id="weatherWind">Vento: -- km/h</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Seletor de Estilo de Mapa -->
+    <div class="style-selector">
+        <label><input type="radio" name="mapStyle" value="positron"> <span>Positron</span></label>
+        <label><input type="radio" name="mapStyle" value="bright"> <span>Bright</span></label>
+        <label><input type="radio" name="mapStyle" value="liberty"> <span>Liberty</span></label>
+        <label><input type="radio" name="mapStyle" value="dark"> <span>Dark</span></label>
+        <label><input type="radio" name="mapStyle" value="fiord"> <span>Fiord</span></label>
+        <label><input type="radio" name="mapStyle" value="3d" checked> <span>3D</span></label>
+    </div>
+
+    <!-- Container onde o mapa será desenhado -->
+    <div id="map"></div>
+
+    <script>
+        // 1. Inicializa o mapa do OpenFreeMap (Tema 3D como padrão)
+        const map = new maplibregl.Map({
+            container: 'map', // ID da div HTML
+            style: 'https://tiles.openfreemap.org/styles/3d', // URL oficial do tema 3D do OpenFreeMap
+            center: [-52.41, -25.40], // Coordenadas iniciais (Laranjeiras do Sul, PR)
+            zoom: 4, // Nível de aproximação inicial
+            pitch: 60, // Inclinação inicial para o 3D
+            bearing: -20 // Rotação inicial
+        });
+
+        // Adiciona controles de navegação (zoom, rotação) no canto da tela
+        map.addControl(new maplibregl.NavigationControl(), 'bottom-right');
+
+        // Variável para guardar o marcador (pino vermelho)
+        let marcadorAtual = null;
+
+        // Dicionário de códigos de clima WMO para português e emojis
+        const wmoWeatherCodes = {
+            0: { desc: "Céu limpo", emoji: "☀️" },
+            1: { desc: "Principalmente limpo", emoji: "🌤️" },
+            2: { desc: "Parcialmente nublado", emoji: "⛅" },
+            3: { desc: "Nublado", emoji: "☁️" },
+            45: { desc: "Nevoeiro", emoji: "🌫️" },
+            48: { desc: "Nevoeiro com geada", emoji: "🌫️" },
+            51: { desc: "Garoa leve", emoji: "🌧️" },
+            53: { desc: "Garoa moderada", emoji: "🌧️" },
+            55: { desc: "Garoa densa", emoji: "🌧️" },
+            61: { desc: "Chuva leve", emoji: "🌦️" },
+            63: { desc: "Chuva moderada", emoji: "🌧️" },
+            65: { desc: "Chuva forte", emoji: "🌧️" },
+            71: { desc: "Neve leve", emoji: "🌨️" },
+            73: { desc: "Neve moderada", emoji: "🌨️" },
+            75: { desc: "Neve forte", emoji: "❄️" },
+            80: { desc: "Pancadas de chuva leves", emoji: "🌦️" },
+            81: { desc: "Pancadas de chuva mod.", emoji: "🌧️" },
+            82: { desc: "Pancadas de chuva fortes", emoji: "⛈️" },
+            95: { desc: "Tempestade", emoji: "🌩️" },
+            96: { desc: "Tempestade com granizo", emoji: "⛈️" },
+            99: { desc: "Temp forte com granizo", emoji: "⛈️" }
+        };
+
+        // Função para buscar o clima usando Open-Meteo (não precisa de chave de API)
+        async function buscarClima(lat, lon, nomeLocal) {
+            const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto`;
+
+            try {
+                const response = await fetch(url);
+                const dados = await response.json();
+
+                if (dados && dados.current) {
+                    const current = dados.current;
+                    const widget = document.getElementById('weatherWidget');
+
+                    // Formata o nome do local (pega apenas a primeira parte antes da vírgula)
+                    const nomeCurto = nomeLocal.split(',')[0];
+
+                    document.getElementById('weatherLocation').textContent = nomeCurto;
+                    document.getElementById('weatherTemp').textContent = `${Math.round(current.temperature_2m)}°C`;
+
+                    const codeInfo = wmoWeatherCodes[current.weather_code] || { desc: "Desconhecido", emoji: "❓" };
+                    document.getElementById('weatherDesc').textContent = `${codeInfo.emoji} ${codeInfo.desc}`;
+
+                    document.getElementById('weatherHum').textContent = `Umidade: ${current.relative_humidity_2m}%`;
+                    document.getElementById('weatherWind').textContent = `Vento: ${current.wind_speed_10m} km/h`;
+
+                    widget.style.display = 'flex'; // Mostra o widget
+                }
+            } catch (erro) {
+                console.error("Erro ao buscar clima:", erro);
+            }
+        }
+
+        // Função para mover o mapa e colocar o marcador
+        function irParaLocal(latStr, lonStr, nomeLocal) {
+            const lat = parseFloat(latStr);
+            const lon = parseFloat(lonStr);
+
+            map.flyTo({
+                center: [lon, lat],
+                zoom: 12,
+                speed: 1.5,
+                essential: true
+            });
+
+            if (marcadorAtual) {
+                marcadorAtual.remove();
+            }
+
+            marcadorAtual = new maplibregl.Marker({ color: "#FF3333" })
+                .setLngLat([lon, lat])
+                .addTo(map);
+
+            // Chama a função de clima
+            if (nomeLocal) {
+                buscarClima(lat, lon, nomeLocal);
+            }
+        }
+
+        // 2. Função que busca o endereço ao clicar em "Buscar" ou dar Enter
+        async function buscarLocalizacao() {
+            const busca = document.getElementById('searchInput').value;
+            if (!busca) return;
+
+            document.getElementById('suggestionsList').style.display = 'none';
+
+            // Usamos a API pública do Nominatim (OpenStreetMap) para encontrar as coordenadas do texto digitado
+            const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(busca)}&limit=1`;
+
+            try {
+                const response = await fetch(url);
+                const dados = await response.json();
+
+                if (dados.length > 0) {
+                    irParaLocal(dados[0].lat, dados[0].lon, dados[0].display_name);
+                } else {
+                    alert("Localização não encontrada. Tente ser mais específico!");
+                }
+            } catch (erro) {
+                console.error("Erro na busca:", erro);
+                alert("Ocorreu um erro ao buscar a localização.");
+            }
+        }
+
+        // Permite apertar "Enter" no teclado para realizar a busca
+        document.getElementById('searchInput').addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') {
+                buscarLocalizacao();
+            }
+        });
+
+        // 3. Lógica do Autocompletar (Sugestões)
+        let debounceTimer;
+        const searchInput = document.getElementById('searchInput');
+        const suggestionsList = document.getElementById('suggestionsList');
+
+        searchInput.addEventListener('input', function () {
+            clearTimeout(debounceTimer);
+            const query = this.value.trim();
+
+            if (query.length < 3) {
+                suggestionsList.style.display = 'none';
+                suggestionsList.innerHTML = '';
+                return;
+            }
+
+            // Aguarda 500ms após o usuário parar de digitar para fazer a requisição
+            debounceTimer = setTimeout(async () => {
+                const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5`;
+                try {
+                    const response = await fetch(url);
+                    const dados = await response.json();
+
+                    suggestionsList.innerHTML = ''; // Limpa as antigas
+
+                    if (dados.length > 0) {
+                        dados.forEach(item => {
+                            const li = document.createElement('li');
+                            li.textContent = item.display_name;
+                            li.onclick = () => {
+                                searchInput.value = item.display_name;
+                                suggestionsList.style.display = 'none';
+                                irParaLocal(item.lat, item.lon, item.display_name);
+                            };
+                            suggestionsList.appendChild(li);
+                        });
+                        suggestionsList.style.display = 'block';
+                    } else {
+                        suggestionsList.style.display = 'none';
+                    }
+                } catch (erro) {
+                    console.error("Erro na busca de sugestões:", erro);
+                }
+            }, 500); // 500ms de delay (debounce)
+        });
+
+        // Fechar sugestões ao clicar fora do campo de busca
+        document.addEventListener('click', function (e) {
+            if (!e.target.closest('.search-wrapper')) {
+                suggestionsList.style.display = 'none';
+            }
+        });
+
+        // 4. Lógica para mudar o estilo do mapa
+        const styleRadios = document.querySelectorAll('input[name="mapStyle"]');
+        styleRadios.forEach(radio => {
+            radio.addEventListener('change', (e) => {
+                const styleName = e.target.value;
+
+                // Troca a fonte de dados (estilo) do mapa
+                map.setStyle(`https://tiles.openfreemap.org/styles/${styleName}`);
+
+                // Se o estilo for 3D, inclina a câmera para dar a perspectiva 3D
+                if (styleName === '3d') {
+                    map.easeTo({
+                        pitch: 60, // Inclinação
+                        bearing: -20, // Rotação da câmera
+                        duration: 1000 // Tempo da animação em milissegundos
+                    });
+                } else {
+                    // Retorna para a visão 2D plana
+                    map.easeTo({
+                        pitch: 0,
+                        bearing: 0,
+                        duration: 1000
+                    });
+                }
+            });
+        });
+    </script>
+</body>
+
+</html>
